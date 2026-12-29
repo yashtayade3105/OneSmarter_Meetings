@@ -100,6 +100,27 @@ export class Scheduler {
       return present({...o,status:"cancelled"});
     });
   }
+  /** Host-only bounded series view avoids exposing uninvited recurring meetings. */
+  async series(session:string,id:string){
+    return transaction(this.pool,async tx=>{
+      const a=await authorizeMutation(tx,session),o=await occurrence(tx,a,id);hostOnly(a,o);
+      const rows=await tx.query<Occurrence>(`SELECT ${columns} FROM meeting_occurrences o JOIN meeting_series s USING(organization_id,series_id)
+        WHERE o.organization_id=$1 AND o.series_id=$2 ORDER BY o.occurrence_no LIMIT 30`,[a.organizationId,o.series_id]);
+      return {seriesId:o.series_id,occurrences:rows.rows.map(present)};
+    });
+  }
+  /** Cancel only not-started, unreserved occurrences from the selected session onward.
+   * Existing live rooms and historical occurrences are never changed. */
+  async cancelRemaining(session:string,id:string){
+    return transaction(this.pool,async tx=>{
+      const a=await authorizeMutation(tx,session),o=await occurrence(tx,a,id);hostOnly(a,o);
+      const changed=await tx.query<{occurrence_id:string}>(`UPDATE meeting_occurrences SET status='cancelled'
+        WHERE organization_id=$1 AND series_id=$2 AND starts_at >= $3 AND starts_at > statement_timestamp()
+        AND status='scheduled' AND live_room_id IS NULL RETURNING occurrence_id`,[a.organizationId,o.series_id,o.starts_at]);
+      for(const entry of changed.rows)await audit(tx,a.organizationId,a.employeeId,"schedule.cancelled",entry.occurrence_id);
+      return {cancelled:changed.rows.length};
+    });
+  }
   async invite(session:string,id:string,employeeId:string) {
     validateId(employeeId);
     return transaction(this.pool,async tx=>{
