@@ -15,20 +15,24 @@ import { migrate } from "../dist/packages/persistence/src/database.js";
 import { tokenDigest } from "../dist/packages/auth/src/identity.js";
 import { Scheduler } from "../dist/packages/scheduling/src/scheduler.js";
 import { createApi } from "../dist/apps/api/src/app.js";
+import { LiveKitProvider } from "../dist/packages/media/src/provider.js";
+import { localLiveKit } from "../tests/helpers/local-livekit.mjs";
+import {isRtcPath,proxyMediaHttp,installMediaUpgrade} from "./demo-media-proxy.mjs";
 const port=Number(process.env.DEMO_PORT??8443);
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error("Invalid local demo port");
 if(process.env.DATABASE_URL)throw Error("Unset DATABASE_URL before running the synthetic demo");
 const origin="https://127.0.0.1:"+port,org="onesmarter_demo";
 const webRoot=fileURLToPath(new URL("../dist/web",import.meta.url));
 const certDir=await mkdtemp(join(tmpdir(),"onesmarter-demo-tls-"));
-let db,pool,app,server,stopping=false;
+let db,pool,app,server,sfu,closeMediaSockets,stopping=false;
 async function stop(){
  if(stopping)return;stopping=true;
- if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}
- try{if(app)await app.close();}finally{try{if(pool)await pool.end();}finally{try{if(db)await db.stop();}finally{await rm(certDir,{recursive:true,force:true});}}}
+ if(server){closeMediaSockets?.();server.closeAllConnections();await new Promise(r=>server.close(r));}
+ try{if(app)await app.close();}finally{try{if(pool)await pool.end();}finally{try{if(db)await db.stop();}finally{try{if(sfu)await sfu.stop();}finally{await rm(certDir,{recursive:true,force:true});}}}}
 }
 try{
  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",join(certDir,"key.pem"),"-out",join(certDir,"cert.pem"),"-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1"],{stdio:"ignore"});
+ if(process.env.LIVEKIT_TEST_BINARY)sfu=await localLiveKit(process.env.LIVEKIT_TEST_BINARY);
  db=await temporaryPostgres();pool=new pg.Pool({...db.options,max:12});await migrate(pool);
  await pool.query("INSERT INTO organizations(id,email_login_enabled) VALUES($1,true)",[org]);
  for(const [id,role] of [["demo_host","host"],["priya_sharma","employee"],["arjun_patil","employee"],["maya_deshmukh","employee"],["rohan_mehta","employee"],["demo_employee","employee"]]){
@@ -42,7 +46,7 @@ try{
   const d=new Date(ref+minutes*60000);const result=await scheduler.create(token,{title,localStart:d.toISOString().slice(0,16),timezone:"UTC",durationMinutes:duration,recurrence:{frequency:"once",interval:1,count:1}});
   await scheduler.invite(token,result.occurrences[0].id,"demo_employee");
  }
- app=await createApi({pool,origin,webRoot,delivery:{send:async({email,token})=>console.log("Synthetic email for "+email+": "+token)}});
+ app=await createApi({pool,origin,webRoot,...(sfu?{mediaProvider:new LiveKitProvider({internalUrl:sfu.internalUrl,publicUrl:origin.replace(/^https:/,"wss:"),apiKey:sfu.apiKey,apiSecret:sfu.apiSecret})}:{}),delivery:{send:async({email,token})=>console.log("Synthetic email for "+email+": "+token)}});
  await app.listen(0,"127.0.0.1");const upstream=new URL(await app.getUrl());
  const entry='<!doctype html><html lang="en"><meta charset="utf-8"><title>OneSmarter synthetic demo</title><h1>OneSmarter Connect · Local demo</h1><p>Temporary synthetic identities only. Enter a one-time demo code displayed in your terminal. Do not enter a real password or employee credential.</p><form method="post" action="/__demo"><label>Demo access code <input name="code" type="password" required minlength="32" maxlength="32" autocomplete="off"></label><button>Open demo workspace</button></form><p>Use a separate browser profile for the second identity. This page never exists in the normal API runner.</p></html>';
  server=createServer({key:await readFile(join(certDir,"key.pem")),cert:await readFile(join(certDir,"cert.pem"))},async(req,res)=>{
@@ -56,11 +60,14 @@ try{
    if(!match){res.writeHead(403).end("Invalid or already used demo code");return;}
    sessions.delete(match[0]);res.setHeader("Set-Cookie","__Host-onesmarter_session="+match[1].token+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=7200");res.writeHead(303,{Location:"/"}).end();return;
   }
+  if(sfu&&isRtcPath(req.url)){proxyMediaHttp(req,res,sfu.port);return;}
   const proxy=http.request({hostname:"127.0.0.1",port:upstream.port,path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode??502,r.headers);r.pipe(res);});
   proxy.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end("Local service unavailable");});req.pipe(proxy);
  });
+ if(sfu)closeMediaSockets=installMediaUpgrade(server,sfu.port,origin);
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",resolve);});
  console.log("LOCAL SYNTHETIC DEMO — "+origin+"/__demo");
+ console.log(sfu?"Real self-hosted LiveKit SFU enabled (local test).":"Media disabled — scheduling demo only.");
  console.log("Self-signed local TLS certificate. Confirm this exact loopback address; never bypass certificate warnings on public sites.");
  console.log("HOST_CODE="+sessions.get("demo_host").code);
  console.log("EMPLOYEE_CODE="+sessions.get("demo_employee").code);
