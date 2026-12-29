@@ -1,7 +1,7 @@
 {
   "name": "onesmarter-connect-foundation",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "node": ">=24 <25"
@@ -17,7 +17,8 @@
     "migrate:local": "node dist/apps/api/src/migrate-local.js",
     "demo:local": "node scripts/demo-local.mjs",
     "test:browser": "node tests/browser.e2e.mjs",
-    "test:browser:media": "node tests/browser.media.e2e.mjs"
+    "test:browser:media": "node tests/browser.media.e2e.mjs",
+    "test:browser:collaboration": "node tests/browser.collaboration-fixture.e2e.mjs"
   },
   "devDependencies": {
     "@types/express": "5.0.6",
