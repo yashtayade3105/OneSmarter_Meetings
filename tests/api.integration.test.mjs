@@ -145,3 +145,12 @@ test("bounded authentication rate limiter returns Retry-After",async()=>{
   for(let i=0;i<12;i++) last=await http("/v1/auth/email/request",{method:"POST",body:{organizationId:org,email:"unknown@example.test"}});
   assert.equal(last.status,429);assert.ok(Number(last.headers.get("retry-after"))>0);
 });
+
+test("host directory is tenant-scoped, omits emails and denies non-host identities",async()=>{
+  const r=await http("/v1/directory",{token:session("host_a")});
+  assert.equal(r.status,200);
+  assert.ok(r.body.some(x=>x.employeeId==="employee_a"));
+  assert.ok(r.body.every(x=>x.employeeId!=="other_host"&&x.employeeId!=="host_a"&&!Object.hasOwn(x,"email")));
+  assert.equal((await http("/v1/directory",{token:session("employee_a")})).status,403);
+  assert.equal((await http("/v1/directory")).status,401);
+});
