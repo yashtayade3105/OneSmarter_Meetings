@@ -7,7 +7,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 const listener=net.createServer();listener.listen(0,"127.0.0.1");await once(listener,"listening");const port=listener.address().port;await new Promise(r=>listener.close(r));
-const env={...process.env,DEMO_PORT:String(port)};delete env.DATABASE_URL;
+const env={...process.env,DEMO_PORT:String(port)};delete env.DATABASE_URL;delete env.LIVEKIT_TEST_BINARY;
 const demo=spawn(process.execPath,["scripts/demo-local.mjs"],{env,stdio:["ignore","pipe","pipe"]});
 const stopped=once(demo,"close");let logs="",browser;
 demo.stdout.on("data",b=>logs+=b);demo.stderr.on("data",b=>logs+=b);
@@ -57,6 +57,19 @@ try{
  await host.p.getByRole("button",{name:"Play test tone"}).click();await host.p.getByText("Tone requested. Confirm you heard it.").waitFor();
  console.log("PASS: synthetic screen preview cleanup and speaker tone request");
  await host.p.getByRole("button",{name:"Overview",exact:true}).click();await host.p.waitForFunction(()=>window.__testStreams.every(s=>s.getTracks().every(t=>t.readyState==="ended")));console.log("PASS: camera off removes stale frame; camera and mic stop on navigation");
+ // Deliberately fail token issuance in a browser-only fixture. This verifies a failed
+ // media join is never presented as connected. No SFU/media transport is simulated.
+ await host.p.route("**/v1/health",r=>r.fulfill({json:{status:"ok",stage:"control-plane",media:"configured"}}));
+ await host.p.route("**/v1/occurrences/*/media/status",r=>r.fulfill({json:{state:"active",canJoin:true,host:true,startsAt:new Date().toISOString(),endsAt:new Date(Date.now()+60000).toISOString()}}));
+ await host.p.route("**/v1/occurrences/*/media/token",r=>r.fulfill({status:503,json:{error:{code:"MEDIA_PROVIDER_UNAVAILABLE"}}}));
+ await host.p.getByRole("button",{name:"Refresh workspace"}).click();await host.p.getByText("Media engine: available",{exact:true}).waitFor();
+ await host.p.getByRole("button",{name:/Product & engineering sync/}).click();await host.p.getByRole("button",{name:"Enter meeting"}).click();
+ await host.p.getByRole("heading",{name:"Not connected",exact:true}).waitFor();assert.equal(await host.p.getByRole("button",{name:"Start camera"}).isDisabled(),true);assert.equal(await host.p.getByRole("button",{name:"Unmute",exact:true}).isDisabled(),true);
+ await host.p.getByRole("button",{name:"Retry connection"}).click();await host.p.getByRole("heading",{name:"Not connected",exact:true}).waitFor();
+ await screenshot(host.p,"onesmarter-media-unavailable");
+ await host.p.unroute("**/v1/health");await host.p.unroute("**/v1/occurrences/*/media/status");await host.p.unroute("**/v1/occurrences/*/media/token");
+ await host.p.getByRole("button",{name:"Workspace",exact:true}).click();await host.p.getByRole("heading",{name:/Hello,/}).waitFor();
+ console.log("PASS: media credential failure & retry display disconnected state, with device controls disabled");
  await host.p.setViewportSize({width:390,height:844});await host.p.evaluate(()=>window.scrollTo(0,0));await host.p.waitForTimeout(100);await screenshot(host.p,"onesmarter-mobile");assert.ok(await host.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await host.p.getByRole("button",{name:"Open navigation"}).click();await host.p.getByRole("button",{name:"My meetings",exact:true}).click();await host.p.getByRole("heading",{name:"My meetings"}).waitFor();assert.ok(await host.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));console.log("PASS: mobile navigation and no horizontal overflow");
  await host.p.locator(".account summary").click();await host.p.getByRole("button",{name:"Sign out",exact:true}).click();await host.p.getByRole("heading",{name:"Welcome to Connect"}).waitFor();assert.equal((await host.ctx.cookies()).some(c=>c.name==="__Host-onesmarter_session"),false);console.log("PASS: logout clears session");
