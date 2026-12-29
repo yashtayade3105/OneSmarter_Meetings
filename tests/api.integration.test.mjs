@@ -1,7 +1,7 @@
 import test,{before,after} from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import pg from "pg";
+import {trackedPool,closeTrackedPool} from "./helpers/tracked-pool.mjs";
 import {temporaryPostgres} from "./helpers/temporary-postgres.mjs";
 import {migrate} from "../packages/persistence/src/database.ts";
 import {tokenDigest} from "../packages/auth/src/identity.ts";
@@ -31,7 +31,7 @@ function starts(minutes){return new Date(Date.now()+minutes*60000).toISOString()
 function payload(localStart,title="Planning"){return {title,localStart,timezone:"UTC",durationMinutes:30,recurrence:{frequency:"once",interval:1,count:1}};}
 before(async()=>{
   server=await temporaryPostgres();
-  pool=new pg.Pool({...server.options,max:30});
+  pool=trackedPool({...server.options,max:30});
   await migrate(pool);
   await pool.query("INSERT INTO organizations(id,email_login_enabled) VALUES($1,true),($2,false)",[org,other]);
   for(const id of ["host_a","host_b","host_c"]) await seed(org,id,"host");
@@ -41,7 +41,7 @@ before(async()=>{
   app=await createApi({pool,origin,delivery:{send:async x=>sent.push(x)}});
   await app.listen(0,"127.0.0.1");base=await app.getUrl();
 });
-after(async()=>{try{if(app) await app.close();}finally{try{if(pool) await pool.end();}finally{if(server) await server.stop();}}});
+after(async()=>{try{if(app) await app.close();}finally{try{if(pool) await closeTrackedPool(pool);}finally{if(server) await server.stop();}}});
 
 test("HTTP health is minimal, cache disabled and session absent fails closed",async()=>{
   const h=await http("/v1/health");assert.equal(h.status,200);assert.equal(h.body.media,"not_configured");
