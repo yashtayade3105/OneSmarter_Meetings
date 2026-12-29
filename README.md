@@ -1,22 +1,29 @@
-# OneSmarter Connect — foundation 0.3
+# OneSmarter Connect — workspace 0.4
 
-**SILVERLINE** | Architecture, PostgreSQL, identity, scheduling and versioned NestJS control-plane API.
-Initial target: 2 live rooms, 13 people each (1 host + 12 employees). Actual media capacity is not yet verified.
+**SILVERLINE** | Private employee meeting workspace. React + TypeScript + Vite, NestJS, PostgreSQL. Target: two concurrent meetings with 1 host + 12 employees each. Media performance not yet verified.
 
-## Verification
-
-Node.js 24, non-root development environment, local loopback support and development-only embedded PostgreSQL distribution.
+## Quick local showcase (synthetic)
+Node.js 24, npm, OpenSSL, non-root Linux/WSL and local loopback support.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
+npm run demo:local
 ```
 
-Strict TypeScript, compiled NestJS API and unit/integration suite. The temporary PostgreSQL test database has randomized credentials; it is cleaned up after use. Tests include HTTP endpoints and synthetic email/session fixtures; there is no test bypass in the application. No production data or service is contacted.
+Open the exact local HTTPS demo URL printed in the terminal and use its one-time demo code. It uses a temporary database, a self-signed local certificate and synthetic accounts; never enter real company credentials. Stop with Ctrl+C. No paid service or real company account needed. Do not use the demo as a production server. It intentionally refuses DATABASE_URL.
 
-## Optional local API runner
+## Browser verification
 
-Set DATABASE_URL for a dedicated local PostgreSQL development database and APP_ORIGIN to the exact planned HTTPS application origin. Configure API_PORT (default 8080) if desired.
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+The test starts its own fresh local HTTPS demo and validates scheduling, invitations, waiting-room rejection, calendar download, device cleanup, responsive navigation and authentication. Local fake devices/synthetic data only.
+
+## Normal local API and web runner
+Set DATABASE_URL to a dedicated local development database and APP_ORIGIN to the exact HTTPS application origin. Configure API_PORT (default 8080) if desired. A trusted local HTTPS reverse proxy is required for browser access and Secure cookies; the API binds only to 127.0.0.1.
 
 ```sh
 npm run build
@@ -24,13 +31,13 @@ npm run migrate:local
 npm run start:api
 ```
 
-The runner binds only to 127.0.0.1; no live identity-provider or email delivery adapter is installed. Health is available at /v1/health, but real employee sign-in, actual media rooms, public hosting and the frontend are intentionally not enabled. Never use a production database in this runner. Browser secure cookies require HTTPS; integration tests verify headers over local HTTP and are not a browser sign-in demonstration.
+The compiled web is served at the same origin. The normal runner has **no demo authentication bypass**, real email adapter, corporate MFA integration, or media engine. No real employee data, credentials, or production config in the repo.
 
-## Documentation
-
-- [System design](docs/architecture/phase-1.md)
-- [Database and identity](docs/architecture/phase-2.md)
-- [API, recurrence and waiting-room contracts](docs/architecture/phase-3.md)
+## Architecture
+- [Phase 1 system design](docs/architecture/phase-1.md)
+- [Phase 2 persistence and identity](docs/architecture/phase-2.md)
+- [Phase 3 API and scheduler](docs/architecture/phase-3.md)
+- [Phase 4 SILVERLINE workspace](docs/architecture/phase-4.md)
 - [Verification](docs/architecture/verification.md)
 
-This is a private local development checkpoint pending scoped repository write permission. Never commit real employee data, private links, passwords or operational configuration. Third-party dependency audit is not independent security certification.
+Private local checkpoint pending GitHub write access. Dependency audit results do not establish independent security certification.
