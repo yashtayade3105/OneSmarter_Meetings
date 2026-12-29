@@ -2,7 +2,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { temporaryPostgres } from "./helpers/temporary-postgres.mjs";
-import pg from "pg";
+import {trackedPool,closeTrackedPool} from "./helpers/tracked-pool.mjs";
 import { migrate, ServiceError } from "../packages/persistence/src/database.ts";
 import { DirectoryService } from "../packages/auth/src/directory.ts";
 import { IdentityService, tokenDigest } from "../packages/auth/src/identity.ts";
@@ -26,7 +26,7 @@ async function employee(organization, id, role = "employee", active = true, assu
 }
 before(async () => {
   pgServer = await temporaryPostgres();
-  pool = new pg.Pool({...pgServer.options,max:30,connectionTimeoutMillis:5000});
+  pool = trackedPool({...pgServer.options,max:30,connectionTimeoutMillis:5000});
   await migrate(pool);
   repository = new MeetingRepository(pool);
   worker = new MeetingWorkerRepository(pool);
@@ -48,7 +48,7 @@ before(async () => {
   await employee(org,"disable_user");
 });
 after(async () => {
-  try { if (pool) await pool.end(); }
+  try { if (pool) await closeTrackedPool(pool); }
   finally { if (pgServer) await pgServer.stop(); }
 });
 
@@ -57,7 +57,7 @@ test("actual PostgreSQL migration applies once, checksum present", async () => {
   assert.match(server.rows[0].version,/PostgreSQL 17\./);
   await migrate(pool);
   const result = await pool.query("SELECT id,checksum FROM schema_migrations");
-  assert.equal(result.rowCount,4);
+  assert.equal(result.rowCount,6);
   for (const row of result.rows) assert.match(row.checksum,/^[a-f0-9]{64}$/);
 });
 test("three independent connections race for two slots: exactly two accepted", async () => {
