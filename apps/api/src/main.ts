@@ -7,6 +7,7 @@ import { readLocalConfig } from "./local-config.ts";
 const config=readLocalConfig(process.env);
 const media=readMediaConfig(process.env);
 const pool=new pg.Pool({connectionString:config.connectionString,max:10,connectionTimeoutMillis:5000});
+pool.on("error",()=>console.error("Database idle connection lost; requests will retry via a new connection."));
 try {
   await pool.query("SELECT 1");
   const app=await createApi({pool,origin:config.origin,webRoot:fileURLToPath(new URL("../../../web",import.meta.url)),...(media?{mediaProvider:new LiveKitProvider(media)}:{})});
