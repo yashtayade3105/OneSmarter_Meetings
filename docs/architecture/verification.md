@@ -11,3 +11,6 @@ Tests do not prove live media reliability or security certification. No HTTP ser
 GitHub write remains pending; owner installation not present in connected account. No remote commit was made.
 
 Final regression: after the harness fix, the full suite passed three consecutive repeated runs (39/39 each). npm audit --audit-level=high returned zero reported advisories for the current lockfile, including dev dependencies. This is a package advisory check only, not a penetration test or guarantee of security. The development PostgreSQL binary wrapper package is a prerelease packaging dependency and used only for testing; the server version itself is PostgreSQL 17.12.
+
+## Foundation v0.3
+Added recurrence unit tests and real HTTP integration tests against compiled NestJS with PostgreSQL, including concurrent scheduling, private calendar export, waiting-room eligibility and one-time email login cookie/logout headers. Strict type checking and build have passed. Full final check: 57 tests passed, 0 failed/skipped (39 previous tests plus 6 recurrence, 11 HTTP integration, and 1 local-runner configuration test). Package advisory scan reported 0 known advisories in this lockfile (not proof of comprehensive security).
