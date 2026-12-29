@@ -46,6 +46,7 @@ const migrations = [
   { id: "001_identity_and_rooms", url: new URL("../../../database/migrations/001_identity_and_rooms.sql", import.meta.url) },
   { id: "002_audit_and_host_integrity", url: new URL("../../../database/migrations/002_audit_and_host_integrity.sql", import.meta.url) },
   { id: "003_scheduling_and_waiting", url: new URL("../../../database/migrations/003_scheduling_and_waiting.sql", import.meta.url) },
+  { id: "004_media_access", url: new URL("../../../database/migrations/004_media_access.sql", import.meta.url) },
 ] as const;
 
 export async function migrate(pool: Pool): Promise<void> {
@@ -67,7 +68,7 @@ export async function migrate(pool: Pool): Promise<void> {
 }
 
 export type AuditAction = "room.reserved" | "room.employee_admitted" | "room.end_requested" |
-  "identity.email_redeemed" | "identity.session_revoked" | "directory.employee_disabled" | "schedule.created" | "schedule.cancelled" | "schedule.invited" | "schedule.join_requested" | "schedule.join_rejected" | "schedule.join_admitted" | "schedule.room_reserved";
+  "identity.email_redeemed" | "identity.session_revoked" | "directory.employee_disabled" | "schedule.created" | "schedule.cancelled" | "schedule.invited" | "schedule.join_requested" | "schedule.join_rejected" | "schedule.join_admitted" | "schedule.room_reserved" | "room.media_started" | "room.media_ended";
 
 /** Internal append only. Never include bearer tokens, invitation URLs or email addresses. */
 export async function audit(tx: PoolClient, org: string, actor: string, action: AuditAction, target: string, roomId?: string): Promise<void> {
