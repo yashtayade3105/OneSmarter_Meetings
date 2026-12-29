@@ -20,15 +20,9 @@ function hostOnly(principal: EmployeePrincipal, room?: RoomRow): void {
   if (principal.role !== "host" || (room && principal.employeeId !== room.host_id)) reject("FORBIDDEN");
 }
 
-/** Database-backed control-plane operations. Not a public HTTP controller. */
-export class MeetingRepository {
-  private readonly pool: Pool;
-  constructor(pool: Pool) { this.pool = pool; }
-
-  async reserveRoom(rawSession: string, roomId: string): Promise<MeetingRoom> {
-    validateId(roomId);
-    return transaction(this.pool, async tx => {
-      const actor = await authorizeMutation(tx, rawSession);
+/** Internal only: actor must be authenticated and organization lock held in this transaction. */
+export async function reserveRoomInTransaction(tx: PoolClient, actor: EmployeePrincipal, roomId: string): Promise<MeetingRoom> {
+  validateId(roomId);
       hostOnly(actor);
       const current = await tx.query<RoomRow>("SELECT organization_id,room_id,host_id,status FROM rooms WHERE organization_id=$1 AND room_id=$2", [actor.organizationId, roomId]);
       const existing = current.rows[0];
@@ -51,13 +45,11 @@ export class MeetingRepository {
         [actor.organizationId, roomId, actor.employeeId]);
       await audit(tx, actor.organizationId, actor.employeeId, "room.reserved", roomId, roomId);
       return snapshot(tx, row);
-    });
-  }
+}
 
-  async admitEmployee(rawSession: string, roomId: string, employeeId: string): Promise<MeetingRoom> {
-    validateId(roomId); validateId(employeeId);
-    return transaction(this.pool, async tx => {
-      const actor = await authorizeMutation(tx, rawSession);
+/** Internal only: actor must be authenticated and organization lock held in this transaction. */
+export async function admitEmployeeInTransaction(tx: PoolClient, actor: EmployeePrincipal, roomId: string, employeeId: string): Promise<MeetingRoom> {
+  validateId(roomId); validateId(employeeId);
       hostOnly(actor);
       const room = await readRoom(tx, actor.organizationId, roomId);
       hostOnly(actor, room);
@@ -77,6 +69,26 @@ export class MeetingRepository {
         [actor.organizationId, roomId, employeeId, available.seat]);
       await audit(tx, actor.organizationId, actor.employeeId, "room.employee_admitted", employeeId, roomId);
       return snapshot(tx, room);
+}
+
+/** Database-backed control-plane operations. Not a public HTTP controller. */
+export class MeetingRepository {
+  private readonly pool: Pool;
+  constructor(pool: Pool) { this.pool = pool; }
+
+  async reserveRoom(rawSession: string, roomId: string): Promise<MeetingRoom> {
+    validateId(roomId);
+    return transaction(this.pool, async tx => {
+      const actor = await authorizeMutation(tx, rawSession);
+      return reserveRoomInTransaction(tx, actor, roomId);
+    });
+  }
+
+  async admitEmployee(rawSession: string, roomId: string, employeeId: string): Promise<MeetingRoom> {
+    validateId(roomId); validateId(employeeId);
+    return transaction(this.pool, async tx => {
+      const actor = await authorizeMutation(tx, rawSession);
+      return admitEmployeeInTransaction(tx, actor, roomId, employeeId);
     });
   }
 
