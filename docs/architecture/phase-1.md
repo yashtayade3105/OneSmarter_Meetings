@@ -9,7 +9,7 @@
 
 The first release replaces ordinary internal meeting workflows: scheduled and recurring sessions, ad-hoc calls, invitations, waiting room, screen presentation, chat, moderation, private recordings, and meeting history. Zoom and Google Meet are functional reference points, not interface templates.
 
-Initial design capacity: two simultaneously active rooms with up to 13 participants per room, **one host plus twelve employees** (26 concurrent seats). This capacity was confirmed by the owner and is an engineering acceptance target, not a measured capacity. The owner must still confirm whether two slots means active meetings or reserved calendar windows. A 60-minute simultaneous-room stress test is the minimum proposed performance gate; no arbitrary session-duration limit is implied.
+Initial design capacity: two simultaneously active rooms with up to 13 participants per room, **one host plus twelve employees** (26 concurrent seats). This capacity was confirmed by the owner and is an engineering acceptance target, not a measured capacity. Phase 3 provisionally caps overlapping scheduled occurrences at two as well; this conservative calendar policy is subject to owner confirmation. A 60-minute simultaneous-room stress test is the minimum proposed performance gate; no arbitrary session-duration limit is implied.
 
 Out of the first release: public broadcast, SIP/PSTN dial-in, native desktop/mobile clients, breakout rooms, large events, AI transcription, external guest self-registration, automated publishing, and certified regulatory compliance. Add advanced features only after the core is stable and requirements are approved.
 
