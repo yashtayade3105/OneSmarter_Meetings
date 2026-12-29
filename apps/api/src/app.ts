@@ -17,8 +17,8 @@ import { ServiceError,reject } from "../../../packages/persistence/src/database.
 
 const SERVICE=Symbol("SERVICE");
 const COOKIE="__Host-onesmarter_session";
-interface Services {identity:IdentityService; scheduler:Scheduler}
-export interface ApiOptions {pool:Pool; origin:string; delivery?:LoginDelivery;}
+interface Services {identity:IdentityService; scheduler:Scheduler;pool:Pool}
+export interface ApiOptions {pool:Pool; origin:string; delivery?:LoginDelivery;webRoot?:string;}
 
 function readSession(req:Request):string {
   const values=(req.headers.cookie??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+"="));
@@ -49,7 +49,7 @@ class SafeErrorFilter implements ExceptionFilter {
       INVALID_LOCAL_TIME:400,AMBIGUOUS_OR_NONEXISTENT_LOCAL_TIME:400,SCHEDULE_OUT_OF_RANGE:400,QUERY_RANGE_TOO_LARGE:400,
       INVALID_ROOM_STATE:409,ROOM_ID_CONFLICT:409,ROOM_CAPACITY_REACHED:409,PARTICIPANT_CAPACITY_REACHED:409,
       HOST_SCHEDULE_CONFLICT:409,SCHEDULE_CAPACITY_REACHED:409,WAITING_ROOM_NOT_OPEN:409,
-      MEDIA_NOT_CONFIGURED:503,AUTH_DELIVERY_NOT_CONFIGURED:503,
+      MEDIA_NOT_CONFIGURED:503,AUTH_DELIVERY_NOT_CONFIGURED:503,SERVICE_UNAVAILABLE:503,
     };
     if(code && Object.hasOwn(statuses,code)){r.status(statuses[code]!).json({error:{code}});return;}
     if(exception instanceof HttpException){const status=exception.getStatus();r.status(status>=400&&status<500?status:500).json({error:{code:status===404?"NOT_FOUND":status>=500?"INTERNAL_ERROR":"INVALID_REQUEST"}});return;}
@@ -63,7 +63,7 @@ class ApiController {
   constructor(@Inject(SERVICE) services:Services){this.services=services;}
 
   @Get("health")
-  health(){return {status:"ok",stage:"control-plane",media:"not_configured"};}
+  async health(){try{await this.services.pool.query("SELECT 1");}catch{reject("SERVICE_UNAVAILABLE");}return {status:"ok",stage:"control-plane",media:"not_configured"};}
 
   @Get("me")
   me(@Req() req:Request){return this.services.identity.authenticate(readSession(req));}
@@ -92,6 +92,9 @@ class ApiController {
 
   @Get("meetings")
   list(@Req() req:Request,@Query() raw:unknown){const b=parse(dateRangeDto,raw);return this.services.scheduler.list(readSession(req),new Date(b.from),new Date(b.to));}
+
+  @Get("directory")
+  directory(@Req() req:Request){return this.services.scheduler.directory(readSession(req));}
 
   @Get("occurrences/:id")
   get(@Req() req:Request,@Param("id") occurrenceId:string){return this.services.scheduler.get(readSession(req),parse(id,occurrenceId));}
@@ -142,14 +145,15 @@ function limits(){
 export async function createApi(options:ApiOptions):Promise<INestApplication>{
   const origin=new URL(options.origin);
   if(origin.origin!==options.origin || origin.protocol!=="https:" || origin.username || origin.password) throw new Error("Exact HTTPS origin required");
-  const services:Services={identity:new IdentityService(options.pool,options.delivery),scheduler:new Scheduler(options.pool)};
+  const services:Services={identity:new IdentityService(options.pool,options.delivery),scheduler:new Scheduler(options.pool),pool:options.pool};
   @Module({controllers:[ApiController],providers:[{provide:SERVICE,useValue:services}]})
   class ApiModule {}
   const app=await NestFactory.create(ApiModule,{logger:false,bodyParser:false,abortOnError:false});
   app.getHttpAdapter().getInstance().disable("x-powered-by");
-  app.use(helmet());
+  app.use(helmet({contentSecurityPolicy:{directives:{"connect-src":["'self'"],"media-src":["'self'","blob:"],"frame-ancestors":["'none'"]}}}));
   app.use((req:Request,res:Response,next:NextFunction)=>{
     res.setHeader("Cache-Control","no-store");
+    res.setHeader("Permissions-Policy","camera=(self), microphone=(self), display-capture=(self), geolocation=()");
     if(!["GET","HEAD","OPTIONS"].includes(req.method)){
       if(req.headers.origin!==options.origin || req.headers["x-onesmarter-csrf"]!=="1"){
         res.status(403).json({error:{code:"ORIGIN_REJECTED"}});return;
@@ -158,6 +162,14 @@ export async function createApi(options:ApiOptions):Promise<INestApplication>{
     }
     next();
   });
+  // Serve the compiled first-party workspace on the API's exact origin.
+  if(options.webRoot){
+    const assets=express.static(options.webRoot,{index:"index.html",redirect:false,dotfiles:"deny",fallthrough:true,cacheControl:false});
+    app.use((req:Request,res:Response,next:NextFunction)=>{
+      if((req.method==="GET"||req.method==="HEAD")&&(req.path==="/"||req.path.startsWith("/assets/"))) assets(req,res,next);
+      else next();
+    });
+  }
   app.use(limits());
   app.use(express.json({limit:"16kb",strict:true}));
   app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{
