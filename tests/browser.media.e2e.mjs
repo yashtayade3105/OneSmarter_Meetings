@@ -2,6 +2,7 @@ import {chromium} from "playwright";
 import {spawn} from "node:child_process";
 import net from "node:net";
 import {once} from "node:events";
+import {stat} from "node:fs/promises";
 import assert from "node:assert/strict";
 if(!process.env.LIVEKIT_TEST_BINARY)throw Error("Set LIVEKIT_TEST_BINARY to the verified official LiveKit 1.14.1 server");
 const listener=net.createServer();listener.listen(0,"127.0.0.1");await once(listener,"listening");const port=listener.address().port;await new Promise(r=>listener.close(r));
@@ -84,8 +85,12 @@ try{
  await guest.getByRole("button",{name:"Withdraw consent",exact:true}).click();
  const download=host.getByRole("link",{name:"Download recording",exact:true});
  await download.waitFor({timeout:40000});
- const recordingBytes=await download.evaluate(async el=>(await (await fetch(el.href)).blob()).size);
- assert.ok(recordingBytes>0,"A real browser-generated local media blob was retained");
+ // Exercise the actual download link, rather than fetching a blob URL via CSP-restricted connect-src.
+ const fileEvent=host.waitForEvent("download",{timeout:20000});
+ await download.click();const file=await fileEvent;
+ assert.equal(await file.failure(),null,"Browser download succeeds");
+ const recordingBytes=(await stat(await file.path())).size;
+ assert.ok(recordingBytes>0,"A real browser-generated local media file was downloaded");
  assert.equal(await host.evaluate(()=>window.__testRecordingTrack.readyState),"ended");
  await host.getByText(/No audio track supplied/).first().waitFor();
  await host.getByRole("button",{name:"Discard local recording",exact:true}).click();
