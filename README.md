@@ -1,35 +1,28 @@
-# OneSmarter Connect — foundation 0.1
+# OneSmarter Connect — foundation 0.2
 
-**SILVERLINE** | Engineering baseline, not a deployable meeting application.
+**SILVERLINE** | Architecture, domain, PostgreSQL control-plane storage, and identity foundation. **Not a deployable meeting application.**
 
-This standalone foundation contains the reviewed architecture draft, a strict TypeScript domain contract and pure meeting admission/lifecycle rules, and SILVERLINE color tokens with contrast tests. Target: two rooms, 1 host + 12 employees per room (26 total). Actual capacity is unmeasured.
+Target: two active/starting/ending rooms, one host + 12 employees per room (26 total). Database admission limits are tested; real media capacity is not yet measured.
 
-## Run tests
+## Development verification
 
-Node.js 24 is required. Domain tests have no runtime dependencies:
-
-```sh
-npm test
-```
-
-For type checking, install the pinned development compiler from the official package registry:
+Node.js 24, non-root development environment, supported embedded PostgreSQL binary and adequate local disk. No company database is contacted by the test suite. PostgreSQL 17.12 was verified in a temporary Linux x64 environment.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
 ```
 
-The lockfile pins TypeScript with package integrity metadata. The real meeting UI, dependencies and CI deployment will be added in later phases.
+The test harness uses the pinned PostgreSQL binary distribution locally, creates a temporary cluster with a random credential, binds only to loopback TCP, and stops and removes it. On Windows, verify platform compatibility separately; do not expose the test server. Package installation scripts remain disabled. The runtime driver is pg; embedded PostgreSQL is development-only and not the production database.
 
-## Scope and limitations
+## Phase 2 scope
 
-- Domain rules are **pure**, not a storage layer, authentication service or API.
-- Host and employee principals must come from a future trusted identity adapter.
-- In-memory state transitions are NOT evidence of distributed/atomic admission.
-- Actual video, screen sharing, recording, backend/database, web UI, auth and media infrastructure are not implemented yet.
-- No paid hosting or production credentials have been provisioned.
-- See [architecture](docs/architecture/phase-1.md) and [ADR](docs/adr/0001-foundation.md).
+- Checksum-versioned PostgreSQL migrations, database constraints, scoped relationships and transactional organization locks.
+- Database-backed room and seat reservation, idempotent admission, authorization, and lifecycle transitions.
+- Employee directory, opaque hashed bearer credentials, short-lived one-time email challenges, expiration, revoke/disable logic and audit events.
+- Email login off by default; delivery adapter must be approved and explicitly supplied. No public signup and no privileged email-only session. Host/admin MFA sessions in tests are **synthetic fixtures**, not a real identity integration.
+- No HTTP endpoints, cookies, IdP, email service, real media, screen sharing, recording, user interface or deployment configured.
 
-## Engineering boundaries
+Read [architecture](docs/architecture/phase-1.md), [Phase 2 notes](docs/architecture/phase-2.md), and [verification](docs/architecture/verification.md). Before a live service, complete production DB least privilege, identity integration and MFA, HTTP security, audit retention/access, incident workflows, media eviction/reconciliation and load/testing review. Do not give untrusted callers database access.
 
-Use company-approved git ownership and private repository access. Never commit secrets, production configuration, employee records, private meeting links, recordings or internal data. Keep synthetic tests only. No deployment or production claims until verified.
+Repository externally synced only once scoped owner permission is available; this is a local development checkpoint. Do not commit secrets, real employee/customer data, private meeting links, recordings or operational configuration.
