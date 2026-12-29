@@ -76,6 +76,16 @@ export class Scheduler {
       return rows.rows.map(present);
     });
   }
+  /** Host-scoped directory for invitation selection: no email addresses or inactive accounts. */
+  async directory(session:string) {
+    return transaction(this.pool,async tx=>{
+      const a=await authorizeMutation(tx,session);hostOnly(a);
+      const r=await tx.query<{employeeId:string;role:"employee"|"host"|"admin"}>(
+        'SELECT employee_id AS "employeeId",role FROM employees WHERE organization_id=$1 AND active AND employee_id<>$2 ORDER BY employee_id LIMIT 501',[a.organizationId,a.employeeId]);
+      if(r.rows.length>500) reject("QUERY_RANGE_TOO_LARGE");
+      return r.rows;
+    });
+  }
   async get(session:string,id:string) {
     return transaction(this.pool,async tx=>present(await occurrence(tx,await authorizeMutation(tx,session),id)));
   }
