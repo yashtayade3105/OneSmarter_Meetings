@@ -1,7 +1,14 @@
+# Dependencies and build output
 node_modules/
 dist/
+build/
 coverage/
-*.log
+*.tsbuildinfo
+.vite/
+.cache/
+.tools/
+
+# Local configuration and credentials
 .env
 .env.*
 !.env.example
@@ -9,8 +16,28 @@ coverage/
 *.key
 *.p12
 *.pfx
+*.crt
+*.kdbx
+secrets/
+.npmrc.local
+
+# Data, diagnostics and capture output
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.dump
 *.webm
 *.mp4
-.DS_Store
+*.bundle
+test-results/
+playwright-report/
+screenshots/
+tmp/
+temp/
 
-.tools/
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
