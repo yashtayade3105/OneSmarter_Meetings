@@ -15,6 +15,7 @@ export interface MediaProvider{
   remove(name:string):Promise<void>;
   participants(name:string):Promise<string[]>;
   disconnect(name:string,identity:string):Promise<void>;
+  muteMicrophone?(name:string,identity:string):Promise<"muted"|"no_microphone">;
   token(name:string,identity:string,displayName:string,ttlSeconds:number):Promise<string>;
 }
 export type ProviderConfig={internalUrl:string;publicUrl:string;apiKey:string;apiSecret:string};
@@ -45,6 +46,15 @@ export class LiveKitProvider implements MediaProvider{
   async remove(name:string){await this.call(()=>this.service.deleteRoom(name));}
   async participants(name:string){return this.call(async()=>(await this.service.listParticipants(name)).map(p=>p.identity));}
   async disconnect(name:string,identity:string){await this.call(()=>this.service.removeParticipant(name,identity,{revokeTokenTs:BigInt(Math.floor(Date.now()/1000))}));}
+  async muteMicrophone(name:string,identity:string){
+    return this.call(async()=>{
+      const participant=await this.service.getParticipant(name,identity);
+      const microphones=participant.tracks.filter(t=>t.source===TrackSource.MICROPHONE);
+      if(!microphones.length)return "no_microphone" as const;
+      for(const t of microphones)if(!t.muted)await this.service.mutePublishedTrack(name,identity,t.sid,true);
+      return "muted" as const;
+    });
+  }
   async token(name:string,identity:string,displayName:string,ttlSeconds:number){
     if(!Number.isInteger(ttlSeconds)||ttlSeconds<1||ttlSeconds>TOKEN_TTL_SECONDS)reject("INVALID_REQUEST");
     const at=new AccessToken(this.config.apiKey,this.config.apiSecret,{identity,name:displayName,ttl:ttlSeconds});
