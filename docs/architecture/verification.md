@@ -1,13 +1,13 @@
-# Foundation verification
+# Verification history
 
-Local environment: Node.js 24.24.0, npm 11.21.3.
-Tested from a clean, lockfile-backed dependency installation.
+## Foundation v0.1
+Strict TypeScript passed; 16 domain tests and 8 SILVERLINE normal-text contrast tests passed (24 total).
 
-- Strict TypeScript: passed.
-- Domain tests: 16 passed (capacity policy, authorization, tenant isolation, lifecycle transitions, reserve/admit idempotency, capacity and duplicate-ID limits).
-- SILVERLINE design token contrast: 8 passed (normal-text 4.5:1 across proposed pairs).
-- Total: 24 passed, 0 failed.
+## Foundation v0.2
+Node 24, npm 11, Linux x64. Pinned dependencies; lockfile installation with scripts disabled. A temporary, authenticated PostgreSQL 17.12 cluster runs on loopback with random credentials, controlled shutdown and cleanup. All 39 tests passed in the full check: 16 domain, 8 palette, 15 PostgreSQL integration cases. Integration cases cover concurrent room/seat limits, constraint and host/lifecycle integrity, authorization isolation, replay/expiry, employee revocation and redacted audit. Initial temporary-database startup needed Unix sockets disabled. Original embedded-postgres process-wrapper teardown was flaky; replaced with explicit binary process lifecycle. Refer to Phase 2 notes for limitations.
 
-These tests cover pure sequential domain transitions and palette contrast. They do not verify PostgreSQL transaction concurrency, deployed authorization, real video calls, TURN, browser/UI accessibility, recording, distributed media or production load. Real-time services, database, authentication and UI remain unimplemented.
+Tests do not prove live media reliability or security certification. No HTTP server or production identity provider, MFA delivery, database roles, video/recording/room UI or deployment exists yet. No paid services or company data.
 
-GitHub push is pending: previous GitHub connector write attempt was rejected (403); the connector remains installed only on the other account. Public visibility does not grant write access to an integration. Local GitHub CLI has no authenticated account. Do not weaken TLS to reach GitHub.
+GitHub write remains pending; owner installation not present in connected account. No remote commit was made.
+
+Final regression: after the harness fix, the full suite passed three consecutive repeated runs (39/39 each). npm audit --audit-level=high returned zero reported advisories for the current lockfile, including dev dependencies. This is a package advisory check only, not a penetration test or guarantee of security. The development PostgreSQL binary wrapper package is a prerelease packaging dependency and used only for testing; the server version itself is PostgreSQL 17.12.
