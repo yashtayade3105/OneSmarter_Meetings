@@ -47,6 +47,8 @@ const migrations = [
   { id: "002_audit_and_host_integrity", url: new URL("../../../database/migrations/002_audit_and_host_integrity.sql", import.meta.url) },
   { id: "003_scheduling_and_waiting", url: new URL("../../../database/migrations/003_scheduling_and_waiting.sql", import.meta.url) },
   { id: "004_media_access", url: new URL("../../../database/migrations/004_media_access.sql", import.meta.url) },
+  { id: "005_collaboration", url: new URL("../../../database/migrations/005_collaboration.sql", import.meta.url) },
+  { id: "006_media_presence", url: new URL("../../../database/migrations/006_media_presence.sql", import.meta.url) },
 ] as const;
 
 export async function migrate(pool: Pool): Promise<void> {
@@ -68,7 +70,9 @@ export async function migrate(pool: Pool): Promise<void> {
 }
 
 export type AuditAction = "room.reserved" | "room.employee_admitted" | "room.end_requested" |
-  "identity.email_redeemed" | "identity.session_revoked" | "directory.employee_disabled" | "schedule.created" | "schedule.cancelled" | "schedule.invited" | "schedule.join_requested" | "schedule.join_rejected" | "schedule.join_admitted" | "schedule.room_reserved" | "room.media_started" | "room.media_ended";
+  "identity.email_redeemed" | "identity.session_revoked" | "directory.employee_disabled" | "schedule.created" | "schedule.cancelled" | "schedule.invited" | "schedule.join_requested" | "schedule.join_rejected" | "schedule.join_admitted" | "schedule.room_reserved" | "room.media_started" | "room.media_ended" | "room.microphone_muted" |
+  "room.recording_policy_requested" | "room.recording_consent_granted" | "room.recording_consent_withdrawn" |
+  "room.recording_policy_started" | "room.recording_policy_stopped";
 
 /** Internal append only. Never include bearer tokens, invitation URLs or email addresses. */
 export async function audit(tx: PoolClient, org: string, actor: string, action: AuditAction, target: string, roomId?: string): Promise<void> {
