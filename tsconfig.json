@@ -27,5 +27,8 @@
   "include": [
     "packages/**/*.ts",
     "apps/**/*.ts"
+  ],
+  "exclude": [
+    "apps/web"
   ]
 }
