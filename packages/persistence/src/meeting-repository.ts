@@ -60,6 +60,10 @@ export async function admitEmployeeInTransaction(tx: PoolClient, actor: Employee
       const existing = await tx.query("SELECT 1 FROM participants WHERE organization_id=$1 AND room_id=$2 AND employee_id=$3",
         [actor.organizationId, roomId, employeeId]);
       if (existing.rowCount) return snapshot(tx, room);
+      // Prevent admitting an unconsented new seat while an application recording policy is open.
+      // Existing participants are not re-admitted; the host must stop the policy before admission.
+      const policy=await tx.query("SELECT 1 FROM meeting_recording_policy WHERE organization_id=$1 AND room_id=$2",[actor.organizationId,roomId]);
+      if(policy.rowCount)reject("RECORDING_POLICY_ACTIVE");
       const seat = await tx.query<{ seat: number }>(`SELECT n::int AS seat FROM generate_series(2,13) n WHERE NOT EXISTS(
         SELECT 1 FROM participants WHERE organization_id=$1 AND room_id=$2 AND seat_no=n
       ) ORDER BY n LIMIT 1`, [actor.organizationId, roomId]);
