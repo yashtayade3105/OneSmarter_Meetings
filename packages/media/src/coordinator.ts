@@ -66,6 +66,23 @@ export class MediaCoordinator{
     ON CONFLICT(organization_id,room_id,employee_id) DO UPDATE SET session_digest=EXCLUDED.session_digest,issued_at=clock_timestamp()`,[a.organizationId,o.roomId,a.employeeId,digest]);
   return {url:this.provider.publicUrl,token,expiresIn:ttl};
  });}
+ /** Only the verified room host may mute a currently connected admitted employee.
+  * Never send an unmute grant/command; the employee can subsequently unmute themselves. */
+ async mute(session:string,id:string,identity:string){return transaction(this.pool,async tx=>{
+  if(!/^employee_[a-f0-9]{40}$/.test(identity))reject("INVALID_REQUEST");
+  const a=await authorizeMutation(tx,session),o=await occurrence(tx,a,id);hostOnly(a,o);
+  if(!within(o)||o.roomStatus!=="active"||!o.roomId||!await hasSeat(tx,a,o))reject("INVALID_ROOM_STATE");
+  const seats=await tx.query<{employee_id:string}>(`SELECT p.employee_id FROM participants p JOIN employees e USING(organization_id,employee_id)
+     WHERE p.organization_id=$1 AND p.room_id=$2 AND p.role='employee' AND e.active`,[a.organizationId,o.roomId]);
+  const target=seats.rows.find(p=>participantIdentity(a.organizationId,p.employee_id)===identity);
+  if(!target)reject("FORBIDDEN");
+  const name=roomName(a.organizationId,o.roomId);checkRoom(await this.provider.find(name),name);
+  if(!(await this.provider.participants(name)).includes(identity))reject("MEDIA_ROOM_UNAVAILABLE");
+  if(!this.provider.muteMicrophone)reject("MEDIA_NOT_CONFIGURED");
+  const status=await this.provider.muteMicrophone(name,identity);
+  if(status==="muted")await audit(tx,a.organizationId,a.employeeId,"room.microphone_muted",target.employee_id,o.roomId);
+  return {status};
+ });}
  async end(session:string,id:string){
   // Commit ending BEFORE touching the provider so no further join credentials can be minted.
   const work=await transaction(this.pool,async tx=>{
@@ -114,7 +131,14 @@ export class MediaCoordinator{
     const allowed=await tx.query<{employee_id:string}>(`SELECT m.employee_id FROM media_access m JOIN employees e USING(organization_id,employee_id) JOIN sessions s ON s.token_digest=m.session_digest AND s.organization_id=m.organization_id AND s.employee_id=m.employee_id JOIN organizations org ON org.id=m.organization_id
       WHERE m.organization_id=$1 AND m.room_id=$2 AND e.active AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND (s.assurance='mfa' OR (s.assurance='email' AND org.email_login_enabled AND e.role='employee'))`,[t.organization_id,t.room_id]);
     const identities=new Set(allowed.rows.map(a=>participantIdentity(t.organization_id,a.employee_id)));
-    const unauthorized=(await this.provider.participants(name)).filter(identity=>!identities.has(identity));
+    const observed=new Set(await this.provider.participants(name));
+    const employeeIds=allowed.rows.filter(a=>observed.has(participantIdentity(t.organization_id,a.employee_id))).map(a=>a.employee_id);
+    if(employeeIds.length)await tx.query(`INSERT INTO media_presence(organization_id,room_id,employee_id,first_observed_at,last_observed_at,observation_count)
+       SELECT $1,$2,employee_id,statement_timestamp(),statement_timestamp(),1 FROM unnest($3::text[]) employee_id
+       ON CONFLICT (organization_id,room_id,employee_id) DO UPDATE SET
+         last_observed_at=GREATEST(media_presence.last_observed_at,EXCLUDED.last_observed_at),
+         observation_count=LEAST(media_presence.observation_count::bigint+1,2147483647)::int`,[t.organization_id,t.room_id,employeeIds]);
+    const unauthorized=[...observed].filter(identity=>!identities.has(identity));
     await Promise.all(unauthorized.map(identity=>this.provider.disconnect(name,identity)));
     await tx.query("UPDATE rooms SET updated_at=clock_timestamp() WHERE organization_id=$1 AND room_id=$2",[t.organization_id,t.room_id]);
     return false;
