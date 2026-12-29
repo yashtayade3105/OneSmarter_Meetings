@@ -1,4 +1,5 @@
 import pg from "pg";
+import {fileURLToPath} from "node:url";
 import { createApi } from "./app.ts";
 import { readLocalConfig } from "./local-config.ts";
 // Local engineering only: no live email adapter, no media engine, no public binding.
@@ -6,7 +7,7 @@ const config=readLocalConfig(process.env);
 const pool=new pg.Pool({connectionString:config.connectionString,max:10,connectionTimeoutMillis:5000});
 try {
   await pool.query("SELECT 1");
-  const app=await createApi({pool,origin:config.origin});
+  const app=await createApi({pool,origin:config.origin,webRoot:fileURLToPath(new URL("../../../web",import.meta.url))});
   let terminating=false;
   const stop=async()=>{
     if(terminating)return;terminating=true;
