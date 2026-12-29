@@ -57,7 +57,7 @@ test("actual PostgreSQL migration applies once, checksum present", async () => {
   assert.match(server.rows[0].version,/PostgreSQL 17\./);
   await migrate(pool);
   const result = await pool.query("SELECT id,checksum FROM schema_migrations");
-  assert.equal(result.rowCount,2);
+  assert.equal(result.rowCount,3);
   for (const row of result.rows) assert.match(row.checksum,/^[a-f0-9]{64}$/);
 });
 test("three independent connections race for two slots: exactly two accepted", async () => {
