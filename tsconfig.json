@@ -19,9 +19,13 @@
     "skipLibCheck": false,
     "types": [
       "node"
-    ]
+    ],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true
   },
   "include": [
-    "packages/**/*.ts"
+    "packages/**/*.ts",
+    "apps/**/*.ts"
   ]
 }
