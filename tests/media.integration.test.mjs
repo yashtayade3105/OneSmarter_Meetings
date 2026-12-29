@@ -4,7 +4,7 @@
 import test,{before,after} from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import pg from "pg";
+import {trackedPool,closeTrackedPool} from "./helpers/tracked-pool.mjs";
 import {TokenVerifier} from "livekit-server-sdk";
 import {temporaryPostgres} from "./helpers/temporary-postgres.mjs";
 import {migrate,ServiceError} from "../dist/packages/persistence/src/database.js";
@@ -38,12 +38,12 @@ async function http(path,id,body,extra={}){
 const mp=(id,action)=>"/occurrences/"+id+"/media/"+action;
 async function schedule(host,offset){const d=new Date(Date.now()+offset*60000);const r=await http("/meetings",host,{title:"Synthetic media "+host,localStart:d.toISOString().slice(0,16),timezone:"UTC",durationMinutes:5,recurrence:{frequency:"once",interval:1,count:1}});assert.equal(r.status,201,JSON.stringify(r.body));return r.body.occurrences[0].id;}
 before(async()=>{
- db=await temporaryPostgres();pool=new pg.Pool({...db.options,max:20});await migrate(pool);await pool.query("INSERT INTO organizations(id) VALUES($1),($2)",[org,other]);
+ db=await temporaryPostgres();pool=trackedPool({...db.options,max:20});await migrate(pool);await pool.query("INSERT INTO organizations(id) VALUES($1),($2)",[org,other]);
  for(const h of ["host_a","host_b","host_c"])await seed(h,"host");await seed("employee_a");await seed("employee_b");await seed("other_host","host",other);
  provider=new FakeProvider();coordinator=new MediaCoordinator(pool,provider);app=await createApi({pool,origin,mediaProvider:provider,reconcileIntervalMs:0});await app.listen(0,"127.0.0.1");base=await app.getUrl();
  first=await schedule("host_a",2);second=await schedule("host_b",2);third=await schedule("host_c",8);
 });
-after(async()=>{try{if(app)await app.close();}finally{try{if(pool)await pool.end();}finally{if(db)await db.stop();}}});
+after(async()=>{try{if(app)await app.close();}finally{try{if(pool)await closeTrackedPool(pool);}finally{if(db)await db.stop();}}});
 test("media configuration rejects weak, partial and non-loopback local admin config",()=>{
  assert.equal(readMediaConfig({}),undefined);
  for(const e of [{LIVEKIT_API_KEY:key},{LIVEKIT_INTERNAL_URL:"http://remote.test",LIVEKIT_PUBLIC_URL:"wss://media.example.test",LIVEKIT_API_KEY:key,LIVEKIT_API_SECRET:secret},{LIVEKIT_INTERNAL_URL:"http://localhost:7880",LIVEKIT_PUBLIC_URL:"ws://media.example.test",LIVEKIT_API_KEY:key,LIVEKIT_API_SECRET:secret}])assert.throws(()=>readMediaConfig(e));
