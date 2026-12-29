@@ -1,0 +1,32 @@
+name: Real media qualification
+
+on:
+  push:
+    branches: [test/real-media-qualification]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-media-test
+  cancel-in-progress: true
+
+jobs:
+  browser-media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: bash scripts/install-livekit-local.sh
+      - name: Test actual SFU media with synthetic devices
+        run: LIVEKIT_TEST_BINARY="$PWD/.tools/livekit/livekit-server" npm run test:browser:media
