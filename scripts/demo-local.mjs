@@ -9,7 +9,7 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import pg from "pg";
+import {trackedPool,closeTrackedPool} from "../tests/helpers/tracked-pool.mjs";
 import { temporaryPostgres } from "../tests/helpers/temporary-postgres.mjs";
 import { migrate } from "../dist/packages/persistence/src/database.js";
 import { tokenDigest } from "../dist/packages/auth/src/identity.js";
@@ -28,18 +28,18 @@ let db,pool,app,server,sfu,closeMediaSockets,stopping=false;
 async function stop(){
  if(stopping)return;stopping=true;
  if(server){closeMediaSockets?.();server.closeAllConnections();await new Promise(r=>server.close(r));}
- try{if(app)await app.close();}finally{try{if(pool)await pool.end();}finally{try{if(db)await db.stop();}finally{try{if(sfu)await sfu.stop();}finally{await rm(certDir,{recursive:true,force:true});}}}}
+ try{if(app)await app.close();}finally{try{if(pool)await closeTrackedPool(pool);}finally{try{if(db)await db.stop();}finally{try{if(sfu)await sfu.stop();}finally{await rm(certDir,{recursive:true,force:true});}}}}
 }
 try{
  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",join(certDir,"key.pem"),"-out",join(certDir,"cert.pem"),"-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1"],{stdio:"ignore"});
  if(process.env.LIVEKIT_TEST_BINARY)sfu=await localLiveKit(process.env.LIVEKIT_TEST_BINARY);
- db=await temporaryPostgres();pool=new pg.Pool({...db.options,max:12});await migrate(pool);
+ db=await temporaryPostgres();pool=trackedPool({...db.options,max:12});await migrate(pool);
  await pool.query("INSERT INTO organizations(id,email_login_enabled) VALUES($1,true)",[org]);
- for(const [id,role] of [["demo_host","host"],["priya_sharma","employee"],["arjun_patil","employee"],["maya_deshmukh","employee"],["rohan_mehta","employee"],["demo_employee","employee"]]){
+ for(const [id,role] of [["demo_host","host"],["priya_sharma","employee"],["arjun_patil","employee"],["maya_deshmukh","employee"],["rohan_mehta","employee"],["demo_employee","employee"],["demo_admin","admin"]]){
   await pool.query("INSERT INTO employees(organization_id,employee_id,email,role) VALUES($1,$2,$3,$4)",[org,id,id+"@example.test",role]);
  }
  const sessions=new Map();
- for(const id of ["demo_host","demo_employee"]){const token=randomBytes(32).toString("hex");await pool.query("INSERT INTO sessions(token_digest,organization_id,employee_id,assurance,expires_at) VALUES($1,$2,$3,'mfa',clock_timestamp()+interval '2 hours')",[tokenDigest(token),org,id]);sessions.set(id,{token,code:randomBytes(16).toString("hex")});}
+ for(const id of ["demo_host","demo_employee","demo_admin"]){const token=randomBytes(32).toString("hex");await pool.query("INSERT INTO sessions(token_digest,organization_id,employee_id,assurance,expires_at) VALUES($1,$2,$3,'mfa',clock_timestamp()+interval '2 hours')",[tokenDigest(token),org,id]);sessions.set(id,{token,code:randomBytes(16).toString("hex")});}
  const scheduler=new Scheduler(pool),token=sessions.get("demo_host").token;
  const ref=Date.now();
  for(const [title,minutes,duration] of [["Product & engineering sync",10,30],["Client delivery review",120,45],["Weekly team planning",1440,60],["Platform security review",2880,45]]){
@@ -71,6 +71,7 @@ try{
  console.log("Self-signed local TLS certificate. Confirm this exact loopback address; never bypass certificate warnings on public sites.");
  console.log("HOST_CODE="+sessions.get("demo_host").code);
  console.log("EMPLOYEE_CODE="+sessions.get("demo_employee").code);
+ console.log("ADMIN_CODE="+sessions.get("demo_admin").code);
  console.log("Press Ctrl+C to delete the temporary database and certificate.");
  process.once("SIGINT",()=>void stop());process.once("SIGTERM",()=>void stop());
 }catch(e){console.error("Local demo startup failed:",e instanceof Error?e.message:"unknown error");await stop();process.exitCode=1;}
